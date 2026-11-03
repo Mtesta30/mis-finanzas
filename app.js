@@ -1,6 +1,6 @@
 // Cuantía - lógica de la app
 const CATS=["Vivienda","Servicios","Comida","Transporte","Salud","Educación","Entretenimiento","Ropa","Suscripciones","Deudas","Ahorro","Otros"];
-const INCATS=["Salario extra","Freelance","Ventas","Bonificación","Intereses","Otros"];
+const INCATS=["Salario","Freelance","Ventas","Bonificación","Intereses","Otros"];
 /* [id, nombre, nombre corto para la barra inferior]. En el celular solo las 4 primeras van a la vista; el resto, en "Más". */
 const TABS=[["resumen","Resumen"],["movimientos","Movimientos"],["presupuestos","Presupuestos"],["metas","Metas de ahorro","Metas"],["fijos","Pagos fijos"],["deudas","Deudas"],["historial","Historial"],["nosotros","Nosotros"],["calendario","Calendario"],["logros","Rachas y logros","Logros"]];
 const MORE=["fijos","deudas","historial","nosotros","calendario","logros"];
@@ -56,7 +56,7 @@ function month(k){const m=months[k];return m?{movs:m.movs||[],pagados:m.pagados|
 
 function totals(k){
   const m=month(k), live=k===mk(today)||k>mk(today)||m.salario===undefined;
-  const salario=(m.salarioMes!=null)?(+m.salarioMes||0):live?(+cfg.salario||0):(+m.salario||0);
+  const salario=0;   /* ya no hay salario aparte: todo lo que recibes se registra como ingreso */
   const fijos=live?sum(cfg.fijos.map(f=>f.monto)):(+m.fijosTotal||0);
   const extra=sum(m.movs.filter(x=>x.tipo==="ingreso").map(x=>x.monto));
   const gastos=sum(m.movs.filter(x=>x.tipo==="gasto").map(x=>x.monto));
@@ -192,7 +192,7 @@ function kpiCards(k){
   const t=totals(k);
   const pct=t.ingresos?Math.round((t.ahorro/t.ingresos)*100):0;
   return {
-    ing:`<div class="kpi"><span class="lbl">Ingresos del mes</span><span class="val">${moneyBig(t.ingresos)}</span><span class="note">Salario ${money(t.salario)} + otros ${money(t.extra)}</span></div>`,
+    ing:`<div class="kpi"><span class="lbl">Ingresos del mes</span><span class="val">${moneyBig(t.ingresos)}</span><span class="note">Lo que has recibido este mes</span></div>`,
     egr:`<div class="kpi"><span class="lbl">Egresos</span><span class="val">${moneyBig(t.egresos)}</span><span class="note">Fijos pagados ${money(t.fijosPag)}${t.fijosPag<t.fijos?` de ${money(t.fijos)}`:""} · variables ${money(t.gastos)}</span></div>`,
     aho:`<div class="kpi"><span class="lbl">Ahorrado</span><span class="val">${moneyBig(t.ahorro)}</span><span class="note">${pct}% de tus ingresos</span></div>`,
     disp:`<div class="kpi ${t.disp<0?"neg":"hero"}"><span class="lbl">Disponible</span><span class="val">${moneyBig(t.disp)}</span><span class="note">${t.disp<0?"Gastas más de lo que ganas este mes":t.fijosPag<t.fijos?`Aún faltan ${money(t.fijos-t.fijosPag)} de pagos fijos por pagar`:"Lo que te queda para el resto del mes"}</span></div>`
@@ -278,11 +278,11 @@ function remindersHTML(){
 }
 
 /* bloques del Resumen que se pueden reordenar: tamaño (f completo, m completo en celular, s mitad, h mitad en computadora) y orden de fábrica */
-const BLOCK_SIZE={pend:"f",remind:"f",mes:"f",disp:"m",rit:"h",ing:"s",egr:"s",aho:"m",nos:"h",reg:"h",fijos:"h",gastos:"h",salmes:"h",salbase:"h"};
-const BLOCK_DEFAULT=["pend","remind","mes","disp","rit","ing","egr","aho","nos","reg","fijos","gastos","salmes","salbase"];
+const BLOCK_SIZE={pend:"f",remind:"f",mes:"f",disp:"m",rit:"h",ing:"s",egr:"s",aho:"m",nos:"h",reg:"h",fijos:"h",gastos:"h"};
+const BLOCK_DEFAULT=["pend","remind","mes","disp","rit","ing","egr","aho","nos","reg","fijos","gastos"];
 /* en el modo edición cada bloque se reduce a una ficha liviana (ícono y nombre): moverla es mucho más fluido que mover el panel completo */
 const BLOCK_CHIP={mes:["Tu mes en cifras","historial"],pend:["Pagos detectados","movimientos"],remind:["Pagos por atender","fijos"],disp:["Disponible","resumen"],rit:["Ritmo del día","presupuestos"],ing:["Ingresos","up"],egr:["Egresos","down"],aho:["Ahorrado","metas"],nos:["Nosotros","nosotros"],
-  reg:["Registrar","plus"],fijos:["Pagos fijos","fijos"],gastos:["En qué se va tu dinero","presupuestos"],salmes:["Salario del mes","deudas"],salbase:["Salario base","deudas"]};
+  reg:["Registrar","plus"],fijos:["Pagos fijos","fijos"],gastos:["En qué se va tu dinero","presupuestos"]};
 function blockOrder(){
   const order=arr(cfg.widgets&&cfg.widgets.orden).filter((id,i,a)=>BLOCK_DEFAULT.includes(id)&&a.indexOf(id)===i);
   /* los bloques nuevos que aún no están en tu orden guardado entran junto a su vecino de fábrica, no al final */
@@ -325,7 +325,6 @@ function ritHTML(){
 function vResumen(){
   const t=totals(cur), m=month(cur), sp=spentByCat(cur), k=kpiCards(cur);
   const pendF=cfg.fijos.filter(f=>!m.pagados[f.id]);
-  const noSal=!(+cfg.salario);
   const cats=Object.entries(sp).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
   const max=Math.max(1,...cats.map(c=>c[1]));
   const B={
@@ -341,16 +340,12 @@ function vResumen(){
     gastos:()=>`<section class="panel"><div><h2>En qué se va tu dinero</h2><p class="sub">Fijos, gastos variables y ahorro por categoría.</p></div>
       ${cats.length?cats.map(([c,v])=>{const lim=+cfg.presupuestos[c]||0;const st=lim?(v>lim?"bad":v>lim*.85?"warn":"good"):"";
         return `<div class="budget"><div class="hd"><span>${esc(c)}</span><span class="num">${money(v)}${lim?` <small class="sub">/ ${money(lim)}</small>`:""}</span></div><div class="bar ${st}"><i style="width:${Math.min(100,(lim?v/lim:v/max)*100)}%"></i></div></div>`;}).join(""):`<div class="empty">Aún no hay gastos este mes.</div>`}
-    </section>`,
-    salmes:()=>noSal?"":`<section class="panel"><div class="split"><div><h2>Salario de ${mName(cur)}</h2><p class="sub">${m.salarioMes!=null?"Este mes tiene un salario distinto al base.":"Este mes usa tu salario base. Cámbialo si ese mes recibiste otro valor."}</p></div>${m.salarioMes!=null?`<span class="chip warn">Ajustado</span>`:""}</div>
-      <form class="row" data-form="salarioMes"><label class="f">Salario recibido (COP)<input id="salmes" name="salario" inputmode="numeric" value="${t.salario||""}" required></label><button class="btn">Guardar</button>${m.salarioMes!=null?`<button type="button" class="btn ghost" data-act="resetSalMes">Usar salario base</button>`:""}</form></section>`,
-    salbase:()=>noSal?"":`<section class="panel"><div><h2>Salario base</h2><p class="sub">Se aplica a todos los meses que no tengan un salario ajustado.</p></div>${salForm()}</section>`
+    </section>`
   };
-  const top=noSal?`<section class="panel"><div><h2>Empieza por tu salario</h2><p class="sub">Escribe cuánto recibes al mes. Después agrega tus pagos fijos (arriendo, celular, internet, transporte).</p></div>${salForm()}</section>`:"";
+  const top=!t.ingresos&&!m.movs.length?`<section class="panel"><div><h2>Empieza por tu ingreso</h2><p class="sub">Registra lo que recibes (sueldo, ventas, lo que sea) como un ingreso. Después agrega tus pagos fijos: arriendo, celular, internet, transporte.</p></div><div><button type="button" class="btn" data-act="goMov" data-id="ingreso">Registrar ingreso</button></div></section>`:"";
   return top+`<div class="blocks" id="blocks">${blockOrder().map(id=>{const h=B[id]();const [nm,ic]=BLOCK_CHIP[id];
     return h?`<div class="blk blk-${BLOCK_SIZE[id]}" data-blk="${id}">${h}<div class="blk-chip" aria-hidden="true">${svg(ic)}<span>${nm}</span></div></div>`:"";}).join("")}</div>`;
 }
-function salForm(){return `<form class="row" data-form="salario"><label class="f">Salario neto mensual (COP)<input id="sal" name="salario" inputmode="numeric" value="${+cfg.salario||""}" placeholder="2500000" required></label><button class="btn">Guardar salario</button></form>`;}
 function fijoCheck(f,m){const p=!!m.pagados[f.id];return `<li><label class="check li-main"><input type="checkbox" data-act="pagar" data-id="${f.id}" ${p?"checked":""}><span><b>${esc(f.nombre)}</b><small>${esc(f.cat)}${f.dia?" · día "+f.dia:""}</small></span></label><span class="num">${money(f.monto)}</span><span class="chip ${p?"good":"warn"}">${p?"Pagado":"Pendiente"}</span></li>`;}
 
 /* Movimientos: un selector grande separa Gastos de Ingresos; cada modo tiene su color, su total, su formulario y su lista */
@@ -358,17 +353,16 @@ function vMov(){
   const m=month(cur),t=totals(cur),ing=movTipo==="ingreso";
   const movs=m.movs.filter(x=>ing?x.tipo==="ingreso":x.tipo!=="ingreso").sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||""));
   const total=ing?t.ingresos:t.gastos+t.ahorro;
-  const note=ing?`Salario ${money(t.salario)} + extras ${money(t.extra)}`:`Variables ${money(t.gastos)}${t.ahorro?` · aportes a metas ${money(t.ahorro)}`:""} · los pagos fijos están en su pestaña`;
-  const salRow=ing&&t.salario>0?`<li><div class="li-main"><b>Salario</b><small>${m.salarioMes!=null?"Ajustado para este mes":"Salario base"}</small></div><span class="num in">+${money(t.salario)}</span><span class="chip">Fijo</span></li>`:"";
+  const note=ing?`Todo lo que has recibido este mes`:`Variables ${money(t.gastos)}${t.ahorro?` · aportes a metas ${money(t.ahorro)}`:""} · los pagos fijos están en su pestaña`;
   const rows=movs.map(x=>`<li><div class="li-main"><b>${esc(x.desc||x.cat)}</b><small>${esc(x.cat)} · ${esc(x.fecha||"")}${x.tipo==="ahorro"?" · aporte a meta":""}${x.esp?" · salida o imprevisto":""}</small></div><span class="num ${ing?"in":"out"}">${ing?"+":"-"}${money(x.monto)}</span><button class="icon" data-act="delMov" data-id="${x.id}">Borrar</button></li>`).join("");
   return `<div class="modeseg" role="group" aria-label="Tipo de movimiento">
     <button type="button" class="m-gasto" data-act="tipo" data-id="gasto" aria-pressed="${!ing}">Gastos</button>
     <button type="button" class="m-ingreso" data-act="tipo" data-id="ingreso" aria-pressed="${ing}">Ingresos</button>
   </div>
   <section class="mov-hero ${ing?"in":"out"}"><span class="lbl">${ing?"Ingresos":"Gastos"} de ${mName(cur)}</span><span class="val">${moneyBig(total)}</span><span class="note">${note}</span></section>
-  <section class="panel"><div><h2>${ing?"Registrar ingreso":"Registrar gasto"}</h2>${ing?`<p class="sub">Ingresos extra al salario: freelance, ventas, bonificaciones.</p>`:""}</div>${movForm()}</section>
-  <section class="panel"><div class="split"><h2>${ing?"Ingresos":"Gastos"} de ${mName(cur)}</h2><span class="status">${movs.length+(salRow?1:0)} registros</span></div>
-  ${rows||salRow?`<ul class="list">${salRow}${rows}</ul>`:`<div class="empty">${ing?"Aún no hay ingresos en este mes.":"No hay gastos en este mes."} Registra el primero con el formulario de arriba.</div>`}
+  <section class="panel"><div><h2>${ing?"Registrar ingreso":"Registrar gasto"}</h2>${ing?`<p class="sub">Todo lo que recibes: sueldo, freelance, ventas, bonificaciones.</p>`:""}</div>${movForm()}</section>
+  <section class="panel"><div class="split"><h2>${ing?"Ingresos":"Gastos"} de ${mName(cur)}</h2><span class="status">${movs.length} registros</span></div>
+  ${rows?`<ul class="list">${rows}</ul>`:`<div class="empty">${ing?"Aún no hay ingresos en este mes.":"No hay gastos en este mes."} Registra el primero con el formulario de arriba.</div>`}
   </section>`;
 }
 
@@ -1058,6 +1052,7 @@ document.addEventListener("click",e=>{
     case "closeProfile":closeLayer($("profileSheet"));break;
     case "profGo":if(PBACK[id]||id==="profMain")profShow(id);break;
     case "profBack":profBack();break;
+    case "wipe":wipeAll();break;
     case "pickFoto":$("fotoInput").click();break;
     case "quitarFoto":cfg.perfil.foto="";saveCfg();updateProfPhotoUI();updateTop();toast("Foto quitada");break;
     case "cropCancel":cancelCrop();break;
@@ -1145,7 +1140,6 @@ document.addEventListener("click",e=>{
       if(x.metaId){const g=cfg.metas.find(g=>g.id===x.metaId);if(g){g.ahorrado=Math.max(0,g.ahorrado-x.monto);saveCfg();}}
       if(x.deudaId){const d=cfg.deudas.find(d=>d.id===x.deudaId);if(d){d.saldo+=x.monto;saveCfg();}}
       months[cur]={...months[cur],movs:m.movs.filter(v=>v.id!==id),pagados:m.pagados};saveMonth(cur);render();toast("Movimiento borrado");break;}
-    case "resetSalMes":{const m=month(cur);const n={...months[cur]};delete n.salarioMes;months[cur]=n;saveMonth(cur);render();toast("Ahora usa el salario base");break;}
     case "delFijo":if(!confirmClick(b))return;cfg.fijos=cfg.fijos.filter(f=>f.id!==id);saveCfg();render();toast("Pago fijo quitado");break;
     case "delMeta":if(!confirmClick(b))return;cfg.metas=cfg.metas.filter(f=>f.id!==id);saveCfg();render();toast("Meta eliminada");break;
     case "delDeuda":if(!confirmClick(b))return;cfg.deudas=cfg.deudas.filter(f=>f.id!==id);saveCfg();render();toast("Deuda eliminada");break;
@@ -1182,8 +1176,6 @@ document.addEventListener("submit",e=>{
       saveCfg();updateTop();toast("Perfil guardado");return;}
     case "bienvenida":{const n=str(String(fd.nombre||"").trim(),60);if(!n)return toast("Escribe tu nombre o toca Ahora no.");
       cfg.perfil.nombre=n;saveCfg();updateTop();closeLayer($("welcome"));toast("Encantado, "+firstName());return;}
-    case "salario":{const v=num(fd.salario);if(v<=0)return toast("Escribe un salario mayor a cero.");cfg.salario=v;saveCfg();toast("Salario base guardado");break;}
-    case "salarioMes":{const v=num(fd.salario);if(v<0)return toast("Escribe un salario válido.");const m=month(cur);months[cur]={...months[cur],movs:m.movs,pagados:m.pagados,salarioMes:v};saveMonth(cur);toast("Salario de "+mName(cur)+" guardado");break;}
     case "mov":{const v=num(fd.monto);if(v<=0)return toast("Escribe un monto mayor a cero.");const fecha=fd.fecha||cur+"-01";const k=fecha.slice(0,7);
       const mv={id:uidv(),tipo:movTipo,monto:v,cat:fd.cat,desc:(fd.desc||"").trim(),fecha};if(movTipo==="gasto"&&fd.esp==="1")mv.esp=true;
       addMov(k,mv);if(k!==cur)cur=k;movFecha="";
@@ -1407,6 +1399,20 @@ function profShow(id){
 function profBack(){
   if(profView==="cropBox")cancelCrop();else if(profView==="passBox")closePass();else if(profView==="autoBox")closeAuto();
   else profShow(PBACK[profView]||"profMain");
+}
+/* empezar de cero: borra tus documentos de datos (movimientos, fijos, presupuestos, metas, deudas, logros); conserva cuenta, perfil y apariencia */
+$("wipeConfirm").addEventListener("input",e=>{$("wipeBtn").disabled=e.target.value.trim().toUpperCase()!=="BORRAR";});
+async function wipeAll(){
+  if(!sb||!uid||!ready||$("wipeConfirm").value.trim().toUpperCase()!=="BORRAR")return;
+  const btn=$("wipeBtn");btn.disabled=true;
+  try{await Promise.all(Object.values(queues));}catch(_){}
+  const {error}=await sb.from(TABLE).delete().eq("user_id",uid);
+  if(error){toast("No se pudo borrar. Revisa tu conexión e inténtalo de nuevo.");btn.disabled=false;return;}
+  const keep={perfil:cfg.perfil,apariencia:cfg.apariencia};
+  cfg={...defCfg(),...keep};months={};Object.keys(queues).forEach(k=>delete queues[k]);cur=mk(today);
+  await saveCfg();
+  $("wipeConfirm").value="";
+  render();profShow("profMain");toast("Listo, empezaste de cero");
 }
 /* portada del perfil: tu nombre y las cifras que cuentan cuánto has avanzado */
 function renderProfHub(){

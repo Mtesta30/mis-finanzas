@@ -251,6 +251,9 @@ button,[role="button"]{-webkit-user-select:none;user-select:none;-webkit-touch-c
 .avatar img{width:100%;height:100%;object-fit:cover;display:block}
 .avatar.lg{width:88px;height:88px;font-size:1.7rem}
 .avatar.xl{width:68px;height:68px;font-size:1.2rem}
+.wipe{display:grid;gap:12px;margin-top:8px;padding-top:18px;border-top:1px solid var(--line)}
+.wipe h3{margin:0;font-family:var(--f-display);font-size:1rem;color:var(--bad)}
+.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
 /* Perfil como pantalla propia: ocupa todo el celular y, en pantallas anchas, una ventana alta */
 #profileSheet .sheet{height:100dvh;max-height:100dvh;border-radius:0;max-width:640px}
 #profileSheet .sheet-head{padding-top:max(22px,calc(env(safe-area-inset-top,0px) + 12px))}
@@ -852,6 +855,12 @@ ul.list.pend li{grid-template-columns:1fr;gap:8px}
           <p class="sub">Descarga todos tus movimientos, pagos fijos, presupuestos, metas y deudas en un archivo. Guárdalo como respaldo. Para sacar solo tus movimientos en una hoja de cálculo, ve a Historial.</p>
         </div>
         <div><button type="button" class="btn" data-act="expJson">Descargar respaldo completo</button></div>
+        <section class="wipe" aria-label="Borrar todo">
+          <h3>Empezar de cero</h3>
+          <p class="sub">Borra todos tus movimientos, pagos fijos, presupuestos, metas, deudas y logros. No se puede deshacer, así que descarga el respaldo antes. Tu cuenta, tu perfil, tu apariencia y el espacio Nosotros no se tocan.</p>
+          <label class="f">Escribe BORRAR para confirmar<input id="wipeConfirm" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+          <div><button type="button" class="btn danger" id="wipeBtn" data-act="wipe" disabled>Borrar todos mis datos</button></div>
+        </section>
       </div>
       <div class="passbox" id="profLook" hidden>
         <button type="button" class="backbtn" data-act="profBack"><span aria-hidden="true">&lsaquo;</span> Perfil</button>
