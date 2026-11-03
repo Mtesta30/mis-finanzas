@@ -64,8 +64,15 @@ function totals(k){
   /* lo que ya salió de verdad: de los pagos fijos solo cuentan los que marcaste como pagados.
      "fijos" y "dispPlan" son el plan completo del mes y los usan el ritmo del día y la racha para reservar lo que falta por pagar */
   const fijosPag=live?sum(cfg.fijos.filter(f=>m.pagados[f.id]).map(f=>f.monto)):fijos;
-  const ingresos=salario+extra, egresos=fijosPag+gastos+ahorro;
-  return {salario,extra,ingresos,fijos,fijosPag,gastos,ahorro,egresos,disp:ingresos-egresos,dispPlan:ingresos-fijos-gastos-ahorro};
+  /* gastos compartidos (Nosotros), en efectivo: lo que pagaste tú de tu bolsillo, más lo que le pagaste a tu pareja para saldar, menos lo que ella te pagó.
+     Lo que tu pareja pagó por ti no sale de tu plata hasta que se lo pagues */
+  let nos=0;
+  if(sp&&uid){
+    const en=x=>String(x.fecha||"").startsWith(k);
+    nos=sum(sp.gastos.filter(g=>g.pagado_por===uid&&en(g)).map(g=>g.monto))+sum(sp.liq.filter(l=>l.de===uid&&en(l)).map(l=>l.monto))-sum(sp.liq.filter(l=>l.a===uid&&en(l)).map(l=>l.monto));
+  }
+  const ingresos=salario+extra, egresos=fijosPag+gastos+ahorro+nos;
+  return {salario,extra,ingresos,fijos,fijosPag,gastos,ahorro,nos,egresos,disp:ingresos-egresos,dispPlan:ingresos-fijos-gastos-ahorro-nos};
 }
 function spentByCat(k){
   const m=month(k), o={};
@@ -193,7 +200,7 @@ function kpiCards(k){
   const pct=t.ingresos?Math.round((t.ahorro/t.ingresos)*100):0;
   return {
     ing:`<div class="kpi"><span class="lbl">Ingresos del mes</span><span class="val">${moneyBig(t.ingresos)}</span><span class="note">Lo que has recibido este mes</span></div>`,
-    egr:`<div class="kpi"><span class="lbl">Egresos</span><span class="val">${moneyBig(t.egresos)}</span><span class="note">Fijos pagados ${money(t.fijosPag)}${t.fijosPag<t.fijos?` de ${money(t.fijos)}`:""} · variables ${money(t.gastos)}</span></div>`,
+    egr:`<div class="kpi"><span class="lbl">Egresos</span><span class="val">${moneyBig(t.egresos)}</span><span class="note">Fijos pagados ${money(t.fijosPag)}${t.fijosPag<t.fijos?` de ${money(t.fijos)}`:""} · variables ${money(t.gastos)}${t.nos?` · compartidos ${money(t.nos)}`:""}</span></div>`,
     aho:`<div class="kpi"><span class="lbl">Ahorrado</span><span class="val">${moneyBig(t.ahorro)}</span><span class="note">${pct}% de tus ingresos</span></div>`,
     disp:`<div class="kpi ${t.disp<0?"neg":"hero"}"><span class="lbl">Disponible</span><span class="val">${moneyBig(t.disp)}</span><span class="note">${t.disp<0?"Gastas más de lo que ganas este mes":t.fijosPag<t.fijos?`Aún faltan ${money(t.fijos-t.fijosPag)} de pagos fijos por pagar`:"Lo que te queda para el resto del mes"}</span></div>`
   };
@@ -690,7 +697,7 @@ function mesBanner(){
 
 /* ---------- Nosotros: espacio compartido de pareja (gastos compartidos, saldo y metas) ---------- */
 ICONS.nosotros='<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-3.600 2.900-6 6.500-6s6.500 2.400 6.500 6"/><circle cx="17" cy="9" r="2.800"/><path d="M16.500 14.200c3 .2 5 2.200 5 5.300"/>';
-let sp=null,spEstado="idle";
+var sp=null,spEstado="idle";
 const isId=v=>/^[0-9a-f-]{36}$/i.test(String(v??""));
 const fechaOk=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v??""))?String(v):"";
 const spOtro=()=>sp&&sp.miembros.find(m=>m.user_id!==uid)||null;
