@@ -61,8 +61,11 @@ function totals(k){
   const extra=sum(m.movs.filter(x=>x.tipo==="ingreso").map(x=>x.monto));
   const gastos=sum(m.movs.filter(x=>x.tipo==="gasto").map(x=>x.monto));
   const ahorro=sum(m.movs.filter(x=>x.tipo==="ahorro").map(x=>x.monto));
-  const ingresos=salario+extra, egresos=fijos+gastos+ahorro;
-  return {salario,extra,ingresos,fijos,gastos,ahorro,egresos,disp:ingresos-egresos};
+  /* lo que ya salió de verdad: de los pagos fijos solo cuentan los que marcaste como pagados.
+     "fijos" y "dispPlan" son el plan completo del mes y los usan el ritmo del día y la racha para reservar lo que falta por pagar */
+  const fijosPag=live?sum(cfg.fijos.filter(f=>m.pagados[f.id]).map(f=>f.monto)):fijos;
+  const ingresos=salario+extra, egresos=fijosPag+gastos+ahorro;
+  return {salario,extra,ingresos,fijos,fijosPag,gastos,ahorro,egresos,disp:ingresos-egresos,dispPlan:ingresos-fijos-gastos-ahorro};
 }
 function spentByCat(k){
   const m=month(k), o={};
@@ -190,9 +193,9 @@ function kpiCards(k){
   const pct=t.ingresos?Math.round((t.ahorro/t.ingresos)*100):0;
   return {
     ing:`<div class="kpi"><span class="lbl">Ingresos del mes</span><span class="val">${moneyBig(t.ingresos)}</span><span class="note">Salario ${money(t.salario)} + otros ${money(t.extra)}</span></div>`,
-    egr:`<div class="kpi"><span class="lbl">Egresos</span><span class="val">${moneyBig(t.egresos)}</span><span class="note">Fijos ${money(t.fijos)} · variables ${money(t.gastos)}</span></div>`,
+    egr:`<div class="kpi"><span class="lbl">Egresos</span><span class="val">${moneyBig(t.egresos)}</span><span class="note">Fijos pagados ${money(t.fijosPag)}${t.fijosPag<t.fijos?` de ${money(t.fijos)}`:""} · variables ${money(t.gastos)}</span></div>`,
     aho:`<div class="kpi"><span class="lbl">Ahorrado</span><span class="val">${moneyBig(t.ahorro)}</span><span class="note">${pct}% de tus ingresos</span></div>`,
-    disp:`<div class="kpi ${t.disp<0?"neg":"hero"}"><span class="lbl">Disponible</span><span class="val">${moneyBig(t.disp)}</span><span class="note">${t.disp<0?"Gastas más de lo que ganas este mes":"Lo que te queda para el resto del mes"}</span></div>`
+    disp:`<div class="kpi ${t.disp<0?"neg":"hero"}"><span class="lbl">Disponible</span><span class="val">${moneyBig(t.disp)}</span><span class="note">${t.disp<0?"Gastas más de lo que ganas este mes":t.fijosPag<t.fijos?`Aún faltan ${money(t.fijos-t.fijosPag)} de pagos fijos por pagar`:"Lo que te queda para el resto del mes"}</span></div>`
   };
 }
 
@@ -300,13 +303,13 @@ function ritHTML(){
      pero no cuentan contra el ritmo de hoy ni pintan el anillo de rojo */
   const hoy=ymd(now),gastosHoy=m.movs.filter(x=>x.tipo==="gasto"&&x.fecha===hoy);
   const gastoHoy=sum(gastosHoy.filter(x=>!x.esp).map(x=>x.monto)),espHoy=sum(gastosHoy.filter(x=>x.esp).map(x=>x.monto));
-  const allowance=(t.disp+gastoHoy)/left,rest=allowance-gastoHoy;
+  const allowance=(t.dispPlan+gastoHoy)/left,rest=allowance-gastoHoy;
   /* ritmo del mes: lo que has gastado (sin salidas) frente a lo que "te tocaba" gastar hasta hoy */
   const espMes=sum(m.movs.filter(x=>x.tipo==="gasto"&&x.esp).map(x=>x.monto));
   const varBudget=t.ingresos-t.fijos-t.ahorro-espMes,ideal=varBudget>0?varBudget*day/dim:0,real=t.gastos-espMes;
-  const frac=allowance>0?Math.max(0,gastoHoy/allowance):0,state=t.disp+gastoHoy<=0||frac>1?"over":frac>=.85?"warn":"ok";
+  const frac=allowance>0?Math.max(0,gastoHoy/allowance):0,state=t.dispPlan+gastoHoy<=0||frac>1?"over":frac>=.85?"warn":"ok";
   let msg="";
-  if(t.disp+gastoHoy<=0)msg="Este mes ya no te queda margen. Cada gasto nuevo lo pasa de tu presupuesto.";
+  if(t.dispPlan+gastoHoy<=0)msg="Este mes ya no te queda margen. Cada gasto nuevo lo pasa de tu presupuesto.";
   else if(frac>1)msg="Hoy ya gastaste más de lo que te tocaba. Mañana se reparte lo que queda.";
   else if(espHoy>0)msg=`Hoy hubo una salida o imprevisto de ${money(espHoy)}. Lo repartimos entre los días que quedan.`;
   else if(ideal>0){
