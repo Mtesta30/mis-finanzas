@@ -229,6 +229,104 @@ function movForm(){
   </form>`;
 }
 
+/* ---------- escribir rápido, categorías que aprenden y "¿puedo comprarlo?" (todo corre en tu teléfono, sin IA externa) ---------- */
+const fold=s=>[...String(s||"")].map(c=>c.length>1?c:c.normalize("NFD")[0]).join("").toLowerCase();
+const STOP=new Set(["de","la","el","en","y","un","una","con","por","para","del","los","las","al","mis","mio","que","pago"]);
+const words=s=>fold(s).split(/[^a-z]+/).filter(w=>w.length>=3&&!STOP.has(w));
+const KW={
+  gasto:{
+    Comida:["almuerzo","cena","desayuno","comida","mercado","restaurante","domicilio","rappi","exito","jumbo","d1","ara","olimpica","carulla","pizza","hamburguesa","cafe","panaderia","pan","snack","fruver","tienda","corrientazo","empanada"],
+    Transporte:["uber","taxi","bus","gasolina","peaje","parqueadero","didi","cabify","indrive","tullave","sitp","metro","transmilenio","pasaje","moto","tanqueo","combustible"],
+    Servicios:["luz","agua","gas","internet","celular","claro","movistar","tigo","wom","energia","recarga","plan","aseo"],
+    Salud:["farmacia","drogueria","medicina","doctor","cita","eps","dentista","medico","examen","droga","pastillas","consulta","terapia","optica"],
+    Educación:["curso","universidad","matricula","libro","libros","colegio","clase","clases","semestre","diplomado","utiles"],
+    Entretenimiento:["cine","juego","juegos","bar","fiesta","concierto","parque","paseo","viaje","salida","trago","cerveza","rumba","discoteca","boleta"],
+    Ropa:["ropa","zapatos","camisa","tenis","pantalon","chaqueta","vestido","jean","medias","gorra","bolso"],
+    Suscripciones:["netflix","spotify","disney","hbo","prime","youtube","claude","icloud","google","suscripcion","apple","chatgpt","max"],
+    Vivienda:["arriendo","administracion","hipoteca","alquiler","muebles","reparacion","ferreteria"],
+    Deudas:["cuota","tarjeta","credito","prestamo","abono","deuda"]
+  },
+  ingreso:{
+    Salario:["salario","sueldo","nomina","quincena","mesada"],
+    Freelance:["freelance","proyecto","trabajo","honorarios","diseno","pagina"],
+    Ventas:["venta","ventas","vendi","vendido"],
+    Bonificación:["bonificacion","prima","bono","aguinaldo","comision"],
+    Intereses:["interes","intereses","rendimientos","dividendos"]
+  }
+};
+/* categoría más probable para un texto: primero lo que tú mismo has registrado (aprende), luego palabras comunes */
+function guessCat(text,tipo){
+  tipo=tipo==="ingreso"?"ingreso":"gasto";
+  const cats=tipo==="ingreso"?ingresoCats():gastoCats(),ws=words(text);
+  if(!ws.length)return "";
+  const score={};
+  for(const k in months)for(const x of (months[k].movs||[])){
+    if(x.tipo!==tipo||!x.cat||x.cat==="Ahorro"||!x.desc)continue;
+    const xw=new Set(words(x.desc));
+    ws.forEach(w=>{if(xw.has(w))score[x.cat]=(score[x.cat]||0)+3;});
+  }
+  const base=KW[tipo];
+  for(const c in base)ws.forEach(w=>{if(base[c].includes(w))score[c]=(score[c]||0)+2;});
+  const best=Object.entries(score).filter(([c])=>cats.includes(c)).sort((a,b)=>b[1]-a[1])[0];
+  return best?best[0]:"";
+}
+/* entiende frases como "almuerzo 25 mil ayer", "uber 18000", "ingreso 1.5 millones freelance", "mercado 85.000 el 15" */
+function parseQuick(raw){
+  let o=String(raw||"").replace(/[\u{10000}-\u{10FFFF}]/gu," ").trim().slice(0,200);
+  let f=[...o].map(c=>c.normalize("NFD")[0]).join("").toLowerCase();
+  const cut=re=>{const m=re.exec(f);if(!m)return null;const sp=" ".repeat(m[0].length);f=f.slice(0,m.index)+sp+f.slice(m.index+m[0].length);o=o.slice(0,m.index)+sp+o.slice(m.index+m[0].length);return m;};
+  let tipo=null;
+  if(cut(/\b(me pagaron|me pago|me consignaron|me llego|ingreso|ingrese|recibi|cobre|vendi)\b/))tipo="ingreso";
+  else if(cut(/\b(gaste|gasto|pague|compre)\b/))tipo="gasto";
+  const hoy=new Date(),dia=(y,m,d)=>ymd(new Date(y,m,d));
+  let fecha=ymd(hoy),m;
+  if(cut(/\b(anteayer|antier)\b/))fecha=dia(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()-2);
+  else if(cut(/\bayer\b/))fecha=dia(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()-1);
+  else if(cut(/\bhoy\b/)){}
+  else if((m=cut(/\b(\d{1,2})\/(\d{1,2})\b/))){
+    const d=+m[1],mo=+m[2];
+    if(d>=1&&d<=31&&mo>=1&&mo<=12){let dt=new Date(hoy.getFullYear(),mo-1,d);if(dt>hoy)dt=new Date(hoy.getFullYear()-1,mo-1,d);fecha=ymd(dt);}
+  }else if((m=cut(/\bel (\d{1,2})\b(?!\s*(mil|k|millon))/))){
+    const d=+m[1];
+    if(d>=1&&d<=31){let dt=new Date(hoy.getFullYear(),hoy.getMonth(),d);if(dt>hoy)dt=new Date(hoy.getFullYear(),hoy.getMonth()-1,d);fecha=ymd(dt);}
+  }
+  const re=/(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(millones|millon|mil|k)?(?![a-z])/g,all=[];let mm;
+  while((mm=re.exec(f))){
+    const sx=mm[1],u=mm[2];
+    let v=/^\d{1,3}([.,]\d{3})+$/.test(sx)?+sx.replace(/[.,]/g,""):parseFloat(sx.replace(",","."));
+    if(u==="mil"||u==="k")v*=1000;else if(u)v*=1e6;
+    all.push({v,i:mm.index,len:mm[0].length,u});
+  }
+  const best=all.find(x=>x.u)||all.slice().sort((a,b)=>b.v-a.v)[0];
+  let monto=0;
+  if(best){monto=Math.round(best.v);const sp=" ".repeat(best.len);f=f.slice(0,best.i)+sp+f.slice(best.i+best.len);o=o.slice(0,best.i)+sp+o.slice(best.i+best.len);}
+  let desc=o.replace(/\s+/g," ").trim().replace(/^(en|de|por|para|con|la|el|un|una)\s+/i,"").replace(/[,;:.]+$/,"").trim();
+  desc=desc.charAt(0).toUpperCase()+desc.slice(1);
+  return {tipo,monto:monto>0&&monto<1e11?monto:0,fecha,desc};
+}
+/* ¿puedo comprarlo?: cómo quedaría tu mes si gastas ese precio hoy */
+function compraHTML(){
+  return `<section class="panel"><div><h2>¿Puedo comprarlo?</h2><p class="sub">Escribe un precio y te digo cómo quedarías este mes.</p></div>
+    <label class="f">Precio (COP)<input id="cp-monto" inputmode="numeric" autocomplete="off" placeholder="300000"></label>
+    <div class="cp-res" id="cp-res" aria-live="polite"></div></section>`;
+}
+function compraCalc(v){
+  if(!(v>0))return "";
+  if(cur!==mk(today))return `<p class="sub">Cámbiate al mes actual para calcularlo.</p>`;
+  const t=totals(cur),now=new Date(),dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),left=dim-now.getDate()+1;
+  const libre=t.dispPlan,despues=libre-v,cls=despues<0?"bad":v>libre*.5?"warn":"good";
+  const tit=despues<0?`No te alcanza este mes: te faltarían ${money(-despues)}.`:cls==="warn"?"Te alcanza, pero usarías más de la mitad de lo que te queda libre.":"Sí puedes comprarlo sin problema.";
+  const dias=libre>0?Math.max(1,Math.round(v/(libre/left))):0,pendF=t.fijos-t.fijosPag;
+  return `<p class="cp-verdict ${cls}">${tit}</p><ul class="cp-lines"><li><span>Tu Disponible hoy</span><b class="num">${money(t.disp)}</b></li><li><span>Quedaría en</span><b class="num">${money(t.disp-v)}</b></li>${pendF>0?`<li><span>Libre tras pagar los fijos que faltan</span><b class="num">${money(despues)}</b></li>`:""}${dias?`<li><span>Equivale a</span><b>${dias} ${dias===1?"día":"días"} de tu ritmo</b></li>`:""}</ul>
+    <div><button type="button" class="btn ghost sm" data-act="compraReg" data-id="${Math.round(v)}">Registrar como gasto</button></div>`;
+}
+document.addEventListener("input",e=>{
+  const t=e.target;
+  if(t.id==="mv-desc"){const c=guessCat(t.value,movTipo),sel=$("mv-cat");if(c&&sel&&!sel.dataset.touched)sel.value=c;}
+  else if(t.id==="cp-monto"){const r=$("cp-res");if(r)r.innerHTML=compraCalc(num(t.value));}
+});
+document.addEventListener("change",e=>{if(e.target.id==="mv-cat")e.target.dataset.touched="1";});
+
 /* ---------- pagos de Apple Pay detectados (bandeja) ---------- */
 let pend=[],autoToken="",tieneClave=false;
 const pad2=n=>String(n).padStart(2,"0");
@@ -261,7 +359,7 @@ function pendHTML(){
   const cats=gastoCats(),fmt=d=>d.toLocaleDateString("es-CO",{day:"numeric",month:"short"}).replace(".","");
   return `<section class="panel remind"><div class="split"><div><h2>Pagos detectados</h2><p class="sub">Llegaron desde Apple Pay. Elige la categoría y confírmalos.</p></div><span class="chip warn">${pend.length}</span></div>
     <ul class="list pend">${pend.slice(0,5).map(p=>{
-      const last=lastCatFor(p.comercio),sel=cats.includes(last)?last:(cats.includes("Otros")?"Otros":cats[0]);
+      const last=lastCatFor(p.comercio),gz=guessCat(p.comercio,"gasto"),sel=cats.includes(last)?last:(cats.includes(gz)?gz:(cats.includes("Otros")?"Otros":cats[0]));
       const val=Number.isInteger(p.monto)?p.monto:String(p.monto).replace(".",",");
       return `<li><div class="li-main"><b>${esc(p.comercio||"Pago con Apple Pay")}</b><small>${esc(fmt(p.creado))}${p.tarjeta?" · "+esc(p.tarjeta):""}</small></div>
       <form class="row" data-form="apay" data-id="${p.id}"><label class="f">Monto (COP)<input name="monto" inputmode="numeric" value="${esc(val)}" required></label>
@@ -285,10 +383,10 @@ function remindersHTML(){
 }
 
 /* bloques del Resumen que se pueden reordenar: tamaño (f completo, m completo en celular, s mitad, h mitad en computadora) y orden de fábrica */
-const BLOCK_SIZE={pend:"f",remind:"f",mes:"f",disp:"m",rit:"h",ing:"s",egr:"s",aho:"m",nos:"h",reg:"h",fijos:"h",gastos:"h"};
-const BLOCK_DEFAULT=["pend","remind","mes","disp","rit","ing","egr","aho","nos","reg","fijos","gastos"];
+const BLOCK_SIZE={pend:"f",remind:"f",mes:"f",disp:"m",rit:"h",compra:"h",ing:"s",egr:"s",aho:"m",nos:"h",reg:"h",fijos:"h",gastos:"h"};
+const BLOCK_DEFAULT=["pend","remind","mes","disp","rit","compra","ing","egr","aho","nos","reg","fijos","gastos"];
 /* en el modo edición cada bloque se reduce a una ficha liviana (ícono y nombre): moverla es mucho más fluido que mover el panel completo */
-const BLOCK_CHIP={mes:["Tu mes en cifras","historial"],pend:["Pagos detectados","movimientos"],remind:["Pagos por atender","fijos"],disp:["Disponible","resumen"],rit:["Ritmo del día","presupuestos"],ing:["Ingresos","up"],egr:["Egresos","down"],aho:["Ahorrado","metas"],nos:["Nosotros","nosotros"],
+const BLOCK_CHIP={mes:["Tu mes en cifras","historial"],pend:["Pagos detectados","movimientos"],remind:["Pagos por atender","fijos"],disp:["Disponible","resumen"],rit:["Ritmo del día","presupuestos"],compra:["¿Puedo comprarlo?","coin"],ing:["Ingresos","up"],egr:["Egresos","down"],aho:["Ahorrado","metas"],nos:["Nosotros","nosotros"],
   reg:["Registrar","plus"],fijos:["Pagos fijos","fijos"],gastos:["En qué se va tu dinero","presupuestos"]};
 function blockOrder(){
   const order=arr(cfg.widgets&&cfg.widgets.orden).filter((id,i,a)=>BLOCK_DEFAULT.includes(id)&&a.indexOf(id)===i);
@@ -338,7 +436,7 @@ function vResumen(){
     pend:pendHTML,
     remind:remindersHTML,
     mes:mesBanner,
-    disp:()=>k.disp, rit:ritHTML, ing:()=>k.ing, egr:()=>k.egr, aho:()=>k.aho, nos:nosHTML,
+    disp:()=>k.disp, rit:ritHTML, compra:compraHTML, ing:()=>k.ing, egr:()=>k.egr, aho:()=>k.aho, nos:nosHTML,
     reg:()=>`<section class="panel"><div><h2>Registrar</h2><p class="sub">Anota un movimiento de ${mName(cur)}.</p></div>
       <div class="quickrow"><button type="button" class="qbtn q-gasto" data-act="goMov" data-id="gasto">Registrar gasto</button><button type="button" class="qbtn q-ingreso" data-act="goMov" data-id="ingreso">Registrar ingreso</button></div></section>`,
     fijos:()=>`<section class="panel"><div class="split"><h2>Pagos fijos</h2><span class="chip ${pendF.length?"warn":"good"}">${cfg.fijos.length?(pendF.length?pendF.length+" pendientes":"Todos pagados"):"Sin pagos fijos"}</span></div>
@@ -367,6 +465,7 @@ function vMov(){
     <button type="button" class="m-ingreso" data-act="tipo" data-id="ingreso" aria-pressed="${ing}">Ingresos</button>
   </div>
   <section class="mov-hero ${ing?"in":"out"}"><span class="lbl">${ing?"Ingresos":"Gastos"} de ${mName(cur)}</span><span class="val">${moneyBig(total)}</span><span class="note">${note}</span></section>
+  <section class="panel"><form class="row" data-form="quick"><label class="f wide">Escribe rápido<input name="texto" maxlength="120" autocomplete="off" placeholder="${ing?"Ej: freelance 500 mil":"Ej: almuerzo 25 mil ayer"}" required></label><button class="btn ghost">Llenar</button></form><p class="sub">Escríbelo como lo dirías y yo relleno el formulario de abajo. Tú revisas y confirmas.</p></section>
   <section class="panel"><div><h2>${ing?"Registrar ingreso":"Registrar gasto"}</h2>${ing?`<p class="sub">Todo lo que recibes: sueldo, freelance, ventas, bonificaciones.</p>`:""}</div>${movForm()}</section>
   <section class="panel"><div class="split"><h2>${ing?"Ingresos":"Gastos"} de ${mName(cur)}</h2><span class="status">${movs.length} registros</span></div>
   ${rows?`<ul class="list">${rows}</ul>`:`<div class="empty">${ing?"Aún no hay ingresos en este mes.":"No hay gastos en este mes."} Registra el primero con el formulario de arriba.</div>`}
@@ -1061,6 +1160,10 @@ document.addEventListener("click",e=>{
     case "profGo":if(PBACK[id]||id==="profMain")profShow(id);break;
     case "profBack":profBack();break;
     case "wipe":wipeAll();break;
+    case "compraReg":{movTipo="gasto";tab="movimientos";try{localStorage.setItem("fin.mov",movTipo);localStorage.setItem("fin.tab",tab)}catch(_){ }
+      render();window.scrollTo(0,0);playTab("go-r");
+      setTimeout(()=>{const i=$("mv-monto");if(i){i.value=id;i.focus({preventScroll:true});}},60);break;}
+
     case "pickFoto":$("fotoInput").click();break;
     case "quitarFoto":cfg.perfil.foto="";saveCfg();updateProfPhotoUI();updateTop();toast("Foto quitada");break;
     case "cropCancel":cancelCrop();break;
@@ -1184,6 +1287,18 @@ document.addEventListener("submit",e=>{
       saveCfg();updateTop();toast("Perfil guardado");return;}
     case "bienvenida":{const n=str(String(fd.nombre||"").trim(),60);if(!n)return toast("Escribe tu nombre o toca Ahora no.");
       cfg.perfil.nombre=n;saveCfg();updateTop();closeLayer($("welcome"));toast("Encantado, "+firstName());return;}
+    case "quick":{
+      const r=parseQuick(fd.texto);
+      if(!r.monto)return toast("No encontré el monto. Prueba así: almuerzo 25 mil");
+      if(r.tipo)movTipo=r.tipo;
+      const cat=guessCat(r.desc,movTipo);
+      if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+      render();
+      const put=(i,v)=>{const e=$(i);if(e)e.value=v;};
+      put("mv-monto",r.monto);put("mv-desc",r.desc);put("mv-fecha",r.fecha);
+      const sel=$("mv-cat");if(sel&&cat&&[...sel.options].some(op=>op.value===cat))sel.value=cat;
+      const mv=$("mv-monto");if(mv)mv.scrollIntoView({block:"center"});
+      toast("Revisa los datos y toca Agregar");return;}
     case "mov":{const v=num(fd.monto);if(v<=0)return toast("Escribe un monto mayor a cero.");const fecha=fd.fecha||cur+"-01";const k=fecha.slice(0,7);
       const mv={id:uidv(),tipo:movTipo,monto:v,cat:fd.cat,desc:(fd.desc||"").trim(),fecha};if(movTipo==="gasto"&&fd.esp==="1")mv.esp=true;
       addMov(k,mv);if(k!==cur)cur=k;movFecha="";

@@ -254,6 +254,14 @@ button,[role="button"]{-webkit-user-select:none;user-select:none;-webkit-touch-c
 .wipe{display:grid;gap:12px;margin-top:8px;padding-top:18px;border-top:1px solid var(--line)}
 .wipe h3{margin:0;font-family:var(--f-display);font-size:1rem;color:var(--bad)}
 .btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.cp-res{display:grid;gap:10px}
+.cp-verdict{margin:0;padding:10px 12px;border-radius:12px;font-weight:600}
+.cp-verdict.good{background:var(--good-soft);color:var(--good)}
+.cp-verdict.warn{background:var(--warn-soft);color:var(--warn)}
+.cp-verdict.bad{background:var(--bad-soft);color:var(--bad)}
+.cp-lines{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.cp-lines li{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.cp-lines span{color:var(--muted);font-size:.9rem}
 /* Perfil como pantalla propia: ocupa todo el celular y, en pantallas anchas, una ventana alta */
 #profileSheet .sheet{height:100dvh;max-height:100dvh;border-radius:0;max-width:640px}
 #profileSheet .sheet-head{padding-top:max(22px,calc(env(safe-area-inset-top,0px) + 12px))}
