@@ -415,6 +415,7 @@ function vMetas(){
     ${g.redondeo?`<p class="sub">Redondeo de este mes: <b class="num">+${money(redMes)}</b></p>`:""}
     <form class="row" data-form="aporte" data-id="${g.id}"><label class="f">Aporte (COP)<input id="ap-${g.id}" name="monto" inputmode="numeric" placeholder="100000" required></label><button class="btn ghost">Aportar</button><button type="button" class="icon" data-act="delMeta" data-id="${g.id}">Eliminar</button></form>
     <details class="mp" data-id="${g.id}"${metaOpen.has(g.id)?" open":""}><summary>Personalizar</summary><div class="mp-body">
+      <form class="row" data-form="metaObj" data-id="${g.id}"><label class="f">Objetivo (COP)<input name="objetivo" inputmode="numeric" value="${g.objetivo>0?g.objetivo:""}" placeholder="Vacío = sin objetivo"></label><button class="btn ghost">Guardar objetivo</button></form>
       <div class="mp-row"><span class="sub">Ícono</span><div class="mp-icons">${ics}</div></div>
       <div class="mp-row"><span class="sub">Color</span><div class="mp-colors">${cols}</div></div>
       <label class="check esp"><input type="checkbox" data-act="metaRed" data-id="${g.id}"${g.redondeo?" checked":""}><span>Redondear mis gastos y ahorrar el cambio aquí <small class="sub">(al siguiente múltiplo de $ 1.000; solo una meta a la vez)</small></span></label>
@@ -1183,6 +1184,7 @@ document.addEventListener("submit",e=>{
       toast((movTipo==="gasto"?"Gasto registrado":"Ingreso registrado")+(rd?` · ${money(rd.diff)} al ahorro de ${rd.nombre}`:""));break;}
     case "fijo":{const v=num(fd.monto);if(v<=0)return toast("Escribe un monto mayor a cero.");cfg.fijos=[...cfg.fijos,{id:uidv(),nombre:fd.nombre.trim(),monto:v,cat:fd.cat,dia:parseInt(fd.dia)||null}];saveCfg();toast("Pago fijo agregado");break;}
     case "meta":{const v=fd.objetivo.trim()?num(fd.objetivo):0;if(v<0||(fd.objetivo.trim()&&v<=0))return toast("Escribe un objetivo mayor a cero o déjalo vacío.");if(!fd.nombre.trim())return toast("Ponle un nombre al ahorro.");cfg.metas=[...cfg.metas,{id:uidv(),nombre:fd.nombre.trim(),objetivo:v,ahorrado:0,fecha:fd.fecha||"",icono:"metas",color:"",redondeo:0}];saveCfg();toast("Meta creada");break;}
+    case "metaObj":{const g=cfg.metas.find(g=>g.id===id);if(!g)return;const t=fd.objetivo.trim(),v=t?num(t):0;if(t&&v<=0)return toast("Escribe un objetivo mayor a cero o déjalo vacío.");g.objetivo=v;saveCfg();toast(v?"Objetivo guardado":"Ahora es un ahorro sin objetivo");break;}
     case "aporte":{const v=num(fd.monto);if(v<=0)return toast("Escribe un aporte mayor a cero.");const g=cfg.metas.find(g=>g.id===id);if(!g)return;g.ahorrado+=v;saveCfg();
       addMov(cur,{id:uidv(),tipo:"ahorro",monto:v,cat:"Ahorro",desc:"Aporte: "+g.nombre,fecha:cur===mk(today)?ymd(new Date()):cur+"-01",metaId:g.id});toast("Aporte registrado");break;}
     case "deuda":{const v=num(fd.saldo);if(v<=0)return toast("Escribe un saldo mayor a cero.");cfg.deudas=[...cfg.deudas,{id:uidv(),nombre:fd.nombre.trim(),saldo:v,inicial:v,cuota:num(fd.cuota),tasa:(fd.tasa||"").trim()}];saveCfg();toast("Deuda agregada");break;}
