@@ -396,20 +396,20 @@ function vMetas(){
   return `<section class="panel"><div class="split"><div><h2>Metas de ahorro</h2><p class="sub">Cada aporte se registra como ahorro del mes y se descuenta de tu disponible.</p></div><span class="num">Total ahorrado ${money(tot)}</span></div>
   <form class="row" data-form="meta">
     <label class="f wide">Meta<input id="mt-nombre" name="nombre" placeholder="Fondo de emergencia, viaje, portátil..." required></label>
-    <label class="f">Objetivo (COP)<input id="mt-obj" name="objetivo" inputmode="numeric" placeholder="5000000" required></label>
+    <label class="f">Objetivo (COP), opcional<input id="mt-obj" name="objetivo" inputmode="numeric" placeholder="Déjalo vacío si no tiene meta"></label>
     <label class="f">Fecha límite<input id="mt-fecha" name="fecha" type="month"></label>
     <button class="btn">Crear meta</button>
   </form></section>
-  ${cfg.metas.length?`<div class="grid2">${cfg.metas.map(g=>{const p=g.objetivo?Math.min(100,g.ahorrado/g.objetivo*100):0;const falta=Math.max(0,g.objetivo-g.ahorrado);
+  ${cfg.metas.length?`<div class="grid2">${cfg.metas.map(g=>{const libre=!(g.objetivo>0),p=libre?0:Math.min(100,g.ahorrado/g.objetivo*100);const falta=Math.max(0,g.objetivo-g.ahorrado);
     let ritmo="";if(g.fecha&&falta>0){const [y,mm]=g.fecha.split("-").map(Number);const n=(y-today.getFullYear())*12+(mm-1-today.getMonth())+1;ritmo=n>0?`Necesitas ${money(falta/n)} al mes para llegar en ${mName(g.fecha)}.`:"La fecha límite ya pasó.";}
     const eta=metaEta(g),C=2*Math.PI*42;
-    const etaTxt=eta.done?"¡Meta cumplida!":eta.none?"Haz tu primer aporte y te calculo cuándo llegas.":`Con tu ritmo (${money(eta.avg)} al mes) llegas en ${mName(eta.eta)}.`+(g.fecha?(eta.eta<=g.fecha?" ¡A tiempo!":""):"");
+    const etaTxt=libre?"Ahorro libre: suma lo que quieras, cuando quieras.":eta.done?"¡Meta cumplida!":eta.none?"Haz tu primer aporte y te calculo cuándo llegas.":`Con tu ritmo (${money(eta.avg)} al mes) llegas en ${mName(eta.eta)}.`+(g.fecha?(eta.eta<=g.fecha?" ¡A tiempo!":""):"");
     const redMes=sum((month(cur).movs||[]).filter(x=>x.red&&x.metaId===g.id).map(x=>x.monto));
     const ics=GOAL_ICONS.map(ic=>`<button type="button" class="mic${g.icono===ic?" on":""}" data-act="metaIcon" data-id="${g.id}:${ic}" aria-label="Ícono ${ic}" aria-pressed="${g.icono===ic}">${svg(ic)}</button>`).join("");
     const cols=[["",""],...GOAL_COLORS.map(c=>[c,c])].map(([c],i)=>`<button type="button" class="msw${(g.color||"")===c?" on":""}" data-act="metaColor" data-id="${g.id}:${i}" style="background:${c||"var(--accent)"}" aria-label="Color ${i+1}" aria-pressed="${(g.color||"")===c}"></button>`).join("");
     return `<section class="panel meta" style="${g.color?`--mc:${g.color};`:""}">
     <div class="meta-top"><div class="ringbox"><svg class="ring big" viewBox="0 0 100 100" aria-hidden="true"><circle class="r-bg" cx="50" cy="50" r="42"/><circle class="r-fg mfg" cx="50" cy="50" r="42" stroke-dasharray="${(p/100*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 50 50)"/></svg><span class="meta-ic">${svg(g.icono||"metas")}</span></div>
-      <div class="meta-info"><div class="split"><h2>${esc(g.nombre)}</h2>${p>=100?`<span class="chip good">Cumplida</span>`:`<span class="chip">${Math.round(p)}%</span>`}</div><span class="num meta-amt">${money(g.ahorrado)}</span><span class="sub">de ${money(g.objetivo)}</span></div></div>
+      <div class="meta-info"><div class="split"><h2>${esc(g.nombre)}</h2>${libre?`<span class="chip">Sin objetivo</span>`:p>=100?`<span class="chip good">Cumplida</span>`:`<span class="chip">${Math.round(p)}%</span>`}</div><span class="num meta-amt">${money(g.ahorrado)}</span><span class="sub">${libre?"ahorrado":"de "+money(g.objetivo)}</span></div></div>
     <p class="sub meta-eta">${etaTxt}</p>
     ${ritmo?`<p class="sub">${ritmo}</p>`:""}
     ${g.redondeo?`<p class="sub">Redondeo de este mes: <b class="num">+${money(redMes)}</b></p>`:""}
@@ -1182,7 +1182,7 @@ document.addEventListener("submit",e=>{
       const rd=movTipo==="gasto"?aplicarRedondeo(v,mv.desc,fecha):null;
       toast((movTipo==="gasto"?"Gasto registrado":"Ingreso registrado")+(rd?` · ${money(rd.diff)} al ahorro de ${rd.nombre}`:""));break;}
     case "fijo":{const v=num(fd.monto);if(v<=0)return toast("Escribe un monto mayor a cero.");cfg.fijos=[...cfg.fijos,{id:uidv(),nombre:fd.nombre.trim(),monto:v,cat:fd.cat,dia:parseInt(fd.dia)||null}];saveCfg();toast("Pago fijo agregado");break;}
-    case "meta":{const v=num(fd.objetivo);if(v<=0)return toast("Escribe un objetivo mayor a cero.");cfg.metas=[...cfg.metas,{id:uidv(),nombre:fd.nombre.trim(),objetivo:v,ahorrado:0,fecha:fd.fecha||"",icono:"metas",color:"",redondeo:0}];saveCfg();toast("Meta creada");break;}
+    case "meta":{const v=fd.objetivo.trim()?num(fd.objetivo):0;if(v<0||(fd.objetivo.trim()&&v<=0))return toast("Escribe un objetivo mayor a cero o déjalo vacío.");if(!fd.nombre.trim())return toast("Ponle un nombre al ahorro.");cfg.metas=[...cfg.metas,{id:uidv(),nombre:fd.nombre.trim(),objetivo:v,ahorrado:0,fecha:fd.fecha||"",icono:"metas",color:"",redondeo:0}];saveCfg();toast("Meta creada");break;}
     case "aporte":{const v=num(fd.monto);if(v<=0)return toast("Escribe un aporte mayor a cero.");const g=cfg.metas.find(g=>g.id===id);if(!g)return;g.ahorrado+=v;saveCfg();
       addMov(cur,{id:uidv(),tipo:"ahorro",monto:v,cat:"Ahorro",desc:"Aporte: "+g.nombre,fecha:cur===mk(today)?ymd(new Date()):cur+"-01",metaId:g.id});toast("Aporte registrado");break;}
     case "deuda":{const v=num(fd.saldo);if(v<=0)return toast("Escribe un saldo mayor a cero.");cfg.deudas=[...cfg.deudas,{id:uidv(),nombre:fd.nombre.trim(),saldo:v,inicial:v,cuota:num(fd.cuota),tasa:(fd.tasa||"").trim()}];saveCfg();toast("Deuda agregada");break;}
@@ -1420,9 +1420,9 @@ function renderProfHub(){
   $("profName").textContent=(cfg.perfil.nombre||"").trim()||firstName()||"Tu perfil";
   $("profMail").textContent=userMail;
   $("profSince").textContent=userSince?"Con Cuantía desde "+userSince:"";
-  const r=rachaInfo(),lg=cfg.logros?cfg.logros.vistos.length:0,ok=cfg.metas.filter(g=>g.objetivo>0&&g.ahorrado>=g.objetivo).length,ah=sum(cfg.metas.map(g=>g.ahorrado||0));
+  const r=rachaInfo(),lg=cfg.logros?cfg.logros.vistos.length:0,ok=cfg.metas.filter(g=>g.objetivo>0&&g.ahorrado>=g.objetivo).length,conObj=cfg.metas.filter(g=>g.objetivo>0).length,ah=sum(cfg.metas.map(g=>g.ahorrado||0));
   const t=[[svg("flame"),r.streak,r.streak===1?"día de racha":"días de racha"],[svg("star"),Math.min(lg,LOGROS.length)+" / "+LOGROS.length,"logros"],
-    [svg("metas"),ok+" / "+cfg.metas.length,"metas cumplidas"],[svg("historial"),r.total,r.total===1?"movimiento":"movimientos"]];
+    [svg("metas"),ok+" / "+conObj,"metas cumplidas"],[svg("historial"),r.total,r.total===1?"movimiento":"movimientos"]];
   $("profStats").innerHTML=t.map(([ic,v,l])=>`<div class="stat">${ic}<b class="num">${v}</b><span class="sub">${l}</span></div>`).join("")
     +`<div class="stat wide">${svg("coin")}<b class="num">${money(ah)}</b><span class="sub">ahorrado en tus metas</span></div>`;
 }
