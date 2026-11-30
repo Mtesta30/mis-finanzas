@@ -519,7 +519,7 @@ function vMetas(){
     <p class="sub meta-eta">${etaTxt}</p>
     ${ritmo?`<p class="sub">${ritmo}</p>`:""}
     ${g.redondeo?`<p class="sub">Redondeo de este mes: <b class="num">+${money(redMes)}</b></p>`:""}
-    <form class="row" data-form="aporte" data-id="${g.id}"><label class="f">Aporte (COP)<input id="ap-${g.id}" name="monto" inputmode="numeric" placeholder="100000" required></label><button class="btn ghost">Aportar</button><button type="button" class="icon" data-act="delMeta" data-id="${g.id}">Eliminar</button></form>
+        ${metaDel===g.id?`<div class="row"><p class="sub" style="flex-basis:100%;margin:0">Esta meta tiene <b class="num">${money(aportesMeta(g.id))}</b> en aportes. Si los borras, esa plata vuelve a tu disponible.</p><button type="button" class="btn" data-act="delMetaTodo" data-id="${g.id}">Borrar meta y aportes</button><button type="button" class="btn ghost" data-act="delMetaSolo" data-id="${g.id}">Solo la meta</button><button type="button" class="icon" data-act="delMetaNo" data-id="${g.id}">Cancelar</button></div>`:`<form class="row" data-form="aporte" data-id="${g.id}"><label class="f">Aporte (COP)<input id="ap-${g.id}" name="monto" inputmode="numeric" placeholder="100000" required></label><button class="btn ghost">Aportar</button><button type="button" class="icon" data-act="delMeta" data-id="${g.id}">Eliminar</button></form>`}
     <details class="mp" data-id="${g.id}"${metaOpen.has(g.id)?" open":""}><summary>Personalizar</summary><div class="mp-body">
       <form class="row" data-form="metaObj" data-id="${g.id}"><label class="f">Objetivo (COP)<input name="objetivo" inputmode="numeric" value="${g.objetivo>0?g.objetivo:""}" placeholder="Vacío = sin objetivo"></label><button class="btn ghost">Guardar objetivo</button></form>
       <div class="mp-row"><span class="sub">Ícono</span><div class="mp-icons">${ics}</div></div>
@@ -528,6 +528,9 @@ function vMetas(){
     </div></details></section>`;}).join("")}</div>`:`<div class="empty">Crea tu primera meta. Un buen inicio es un fondo de emergencia de 3 a 6 meses de gastos.</div>`}`;
 }
 let metaOpen=new Set();
+let metaDel=null;
+/* total aportado a una meta en todos los meses */
+function aportesMeta(id){let t=0;for(const k in months)for(const x of (months[k].movs||[]))if(x.tipo==="ahorro"&&x.metaId===id)t+=x.monto;return t;}
 document.addEventListener("toggle",e=>{const d=e.target;if(d&&d.classList&&d.classList.contains("mp")){if(d.open)metaOpen.add(d.dataset.id);else metaOpen.delete(d.dataset.id);}},true);
 /* cuándo llegas a la meta: según el promedio de tus aportes de los últimos 3 meses (desde tu primer aporte) */
 function metaEta(g){
@@ -1252,7 +1255,14 @@ document.addEventListener("click",e=>{
       if(x.deudaId){const d=cfg.deudas.find(d=>d.id===x.deudaId);if(d){d.saldo+=x.monto;saveCfg();}}
       months[cur]={...months[cur],movs:m.movs.filter(v=>v.id!==id),pagados:m.pagados};saveMonth(cur);render();toast("Movimiento borrado");break;}
     case "delFijo":if(!confirmClick(b))return;cfg.fijos=cfg.fijos.filter(f=>f.id!==id);saveCfg();render();toast("Pago fijo quitado");break;
-    case "delMeta":if(!confirmClick(b))return;cfg.metas=cfg.metas.filter(f=>f.id!==id);saveCfg();render();toast("Meta eliminada");break;
+        case "delMeta":if(aportesMeta(id)>0){metaDel=id;render();break;}
+      if(!confirmClick(b))return;cfg.metas=cfg.metas.filter(f=>f.id!==id);saveCfg();render();toast("Meta eliminada");break;
+    case "delMetaNo":metaDel=null;render();break;
+    case "delMetaSolo":metaDel=null;cfg.metas=cfg.metas.filter(f=>f.id!==id);saveCfg();render();toast("Meta eliminada. Sus aportes siguen como ahorro");break;
+    case "delMetaTodo":{metaDel=null;
+      for(const k in months){const m=month(k);if(!m.movs.some(x=>x.tipo==="ahorro"&&x.metaId===id))continue;
+        months[k]={...months[k],movs:m.movs.filter(x=>!(x.tipo==="ahorro"&&x.metaId===id)),pagados:m.pagados};saveMonth(k);}
+      cfg.metas=cfg.metas.filter(f=>f.id!==id);saveCfg();render();toast("Meta y aportes eliminados");break;}
     case "delDeuda":if(!confirmClick(b))return;cfg.deudas=cfg.deudas.filter(f=>f.id!==id);saveCfg();render();toast("Deuda eliminada");break;
   }
 });
