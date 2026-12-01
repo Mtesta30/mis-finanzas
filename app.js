@@ -72,8 +72,17 @@ function totals(k){
     nos=sum(sp.gastos.filter(g=>g.pagado_por===uid&&en(g)).map(g=>g.monto))+sum(sp.liq.filter(l=>l.de===uid&&en(l)).map(l=>l.monto))-sum(sp.liq.filter(l=>l.a===uid&&en(l)).map(l=>l.monto));
   }
   const ingresos=salario+extra, egresos=fijosPag+gastos+ahorro+nos;
-  return {salario,extra,ingresos,fijos,fijosPag,gastos,ahorro,nos,egresos,disp:ingresos-egresos,dispPlan:ingresos-fijos-gastos-ahorro-nos};
+    /* lo que te quedó del mes anterior pasa a este (si cerró en rojo, también se arrastra) */
+  const prev=arrastre(k), neto=ingresos-egresos;
+  return {salario,extra,ingresos,fijos,fijosPag,gastos,ahorro,nos,egresos,prev,neto,disp:prev+neto,dispPlan:prev+ingresos-fijos-gastos-ahorro-nos};
 }
+/* saldo con el que cerró el mes anterior; arranca en 0 en el primer mes con movimientos */
+function arrastre(k){
+  const first=Object.keys(months).filter(x=>(months[x].movs||[]).length).sort()[0];
+  if(!first||k<=first)return 0;
+  return totals(shift(k,-1)).disp;
+}
+
 function spentByCat(k){
   const m=month(k), o={};
   cfg.fijos.forEach(f=>{o[f.cat]=(o[f.cat]||0)+(+f.monto||0);});
@@ -202,7 +211,7 @@ function kpiCards(k){
     ing:`<div class="kpi"><span class="lbl">Ingresos del mes</span><span class="val">${moneyBig(t.ingresos)}</span><span class="note">Lo que has recibido este mes</span></div>`,
     egr:`<div class="kpi"><span class="lbl">Egresos</span><span class="val">${moneyBig(t.egresos)}</span><span class="note">Fijos pagados ${money(t.fijosPag)}${t.fijosPag<t.fijos?` de ${money(t.fijos)}`:""} · variables ${money(t.gastos)}${t.nos?` · compartidos ${money(t.nos)}`:""}</span></div>`,
     aho:`<div class="kpi"><span class="lbl">Ahorrado</span><span class="val">${moneyBig(t.ahorro)}</span><span class="note">${pct}% de tus ingresos</span></div>`,
-    disp:`<div class="kpi ${t.disp<0?"neg":"hero"}"><span class="lbl">Disponible</span><span class="val">${moneyBig(t.disp)}</span><span class="note">${t.disp<0?"Gastas más de lo que ganas este mes":t.fijosPag<t.fijos?`Aún faltan ${money(t.fijos-t.fijosPag)} de pagos fijos por pagar`:"Lo que te queda para el resto del mes"}</span></div>`
+        disp:`<div class="kpi ${t.disp<0?"neg":"hero"}"><span class="lbl">Disponible</span><span class="val">${moneyBig(t.disp)}</span><span class="note">${t.disp<0?(t.neto<0?"Gastas más de lo que ganas este mes":"Vienes en rojo del mes pasado"):t.fijosPag<t.fijos?`Aún faltan ${money(t.fijos-t.fijosPag)} de pagos fijos por pagar`:"Lo que te queda para el resto del mes"}${t.prev?` · ${t.prev>0?"incluye":"descuenta"} ${money(Math.abs(t.prev))} de ${mName(shift(k,-1)).split(" ")[0]}`:""}</span></div>`
   };
 }
 
@@ -632,7 +641,7 @@ function logroCtx(){
   for(const k in months){
     const m=months[k];if(!m||!(m.movs||[]).length)continue;
     const t=totals(k);
-    if(k<cm&&(m.movs||[]).length>=5&&t.ingresos>0&&t.disp>=0)verde=true;
+      if(k<cm&&(m.movs||[]).length>=5&&t.ingresos>0&&t.neto>=0)verde=true;
     if(t.ingresos>0&&t.ahorro/t.ingresos>=0.1)ah10=true;
   }
   return {best:r.best,total:r.total,verde,ah10,
